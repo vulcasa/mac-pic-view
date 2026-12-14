@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# 构建产物
+build/
+dist/
+*.app
+*.dSYM/
+
+# 验证临时产物（体积大/机器相关）
+验证/logs/
+验证/evidence/
+验证/fixtures_v*/
+验证/fixtures_*/

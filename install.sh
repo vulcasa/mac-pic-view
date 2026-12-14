@@ -10,12 +10,18 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP_NAME="PicView"
-SOURCE="/tmp/picview-build/$APP_NAME.app"
+STAGE_ROOT="${STAGE_ROOT:-/tmp/picview-build}"
+SOURCE="$STAGE_ROOT/$APP_NAME.app"
 TARGET_DIR="${INSTALL_DIR:-/Applications}"
 TARGET="$TARGET_DIR/$APP_NAME.app"
 
 if [ ! -d "$SOURCE" ]; then
     echo "找不到 $SOURCE，请先运行 ./build.sh" >&2
+    exit 1
+fi
+
+if [ -d "$TARGET_DIR" ] && [ ! -w "$TARGET_DIR" ]; then
+    echo "没有写入 $TARGET_DIR 的权限；可改用用户目录安装：INSTALL_DIR=~/Applications ./install.sh" >&2
     exit 1
 fi
 

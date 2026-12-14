@@ -1,14 +1,14 @@
 # 看图 PicView —— macOS 极简本地看图器
 
-一个单文件 Swift/AppKit 写的轻量看图器：递归看文件夹、←/→ 换图、GIF 会动、缩放/旋转、底部缩略图条、右键看 EXIF 简介，不留任何打开记录。
-源码 `src/PicView.swift` 6456 行（App 约 4200 行 + 内置 `--scan/--selftest/--keytest/--uitest/--info/--snapshot/--opentest` 自检约 330 行），构建出的 `.app` 约 1.3 MB（其中图标 950 KB），无第三方依赖、不需要 Xcode 工程。当前版本 2.2.1。
+一个纯 Swift/AppKit 写的轻量本地看图器：递归看文件夹、←/→ 换图、GIF/APNG/WebP 动图异步播放、缩放/旋转、底部缩略图条、右键看 EXIF 简介，默认不留任何打开记录。
+源码位于 `src/`（按 `Core / UI / Panels / App / SelfTest` 拆分为 28 个模块化 Swift 文件，零第三方依赖、不需要 Xcode 工程），构建出的 `.app` 约 1.3 MB（其中图标 950 KB）。当前版本 **2.3.0**。
 
 ## 需求对照
 
 | 需求 | 实现 |
 |---|---|
-| 1. 简单稳定、轻量化 | 单文件纯 AppKit；`./build.sh && ./install.sh` 一条命令构建安装；二进制约 400 KB，无第三方依赖 |
-| 2. 递归读取目录内所有图片 | 任意层子目录；当前目录图片按自然序在前，再逐个进入子目录递归 |
+| 1. 简单稳定、轻量化 | 模块化纯 AppKit（28 文件）；`./build.sh && ./install.sh` 一条命令构建安装；支持 `BUILD_SELFTEST=0` 精简构建与 `UNIVERSAL=1` 通用二进制，无第三方依赖 |
+| 2. 递归读取目录内所有图片 | 任意层子目录；全部图片按文件名自然排序（与缩略图清单一致） |
 | 3. ←/→ 上一张/下一张 | ←/↑ 上一张，→/↓ 下一张，长按连续；**到头/到尾停住，不循环**；已用真实窗口事件自检 |
 | 4. 不留打开记录 | 不写最近文件、不存上次文件夹、不保存窗口状态；不产生任何浏览历史 |
 | 5. 多格式（含 GIF） | jpg/jpeg/png/gif/heic/heif/webp/avif/tiff/bmp/ico/icns/psd/jp2/exr…；GIF 逐帧播放 |
@@ -39,23 +39,30 @@
 ## 目录结构
 
 ```
-图片查看器/
-├── src/PicView.swift      # 全部源码（AppKit，单文件）
-├── Info.plist             # App Bundle 配置（bundle id: local.picview，含 AppIcon）
-├── build.sh               # 编译 + 打包 + 图标 + 签名（产物在 /tmp/picview-build，项目里不留 .app 副本）
-├── install.sh             # 安装/更新到 /Applications，刷新 LaunchServices 关联
-├── resources/AppIcon.icns # 应用图标（全套尺寸）
-├── resources/AppIcon-preview.png
-├── tools/make-icon.sh     # 重新生成图标（Swift + CoreGraphics 绘制）
-├── tools/make-icon.swift
+mac-pic-view/
+├── src/
+│   ├── main.swift                   # 入口与内置自检 CLI 路由
+│   ├── Core/                        # 扫描、元数据/图像加载、动图播放、FSEvents、设置、快捷键、五语言
+│   ├── UI/                          # UITheme、画布、缩略图条、缩放工具栏、信息浮层、欢迎页、打印视图
+│   ├── Panels/                      # 关于、简介（EXIF 格式化）、导出压缩、设置窗口
+│   ├── App/                         # ViewerController（生命周期 / 播放与监听 / 菜单与动作）
+│   └── SelfTest/                    # --scan/--selftest/--keytest/--opentest/--smoke/--uitest/--snapshot
+├── scripts/verify.sh                # 统一 L0 / L1 / L2 验收脚本
+├── Info.plist                       # App Bundle 配置（bundle id: local.picview，含 AppIcon）
+├── build.sh                         # 编译（-warnings-as-errors）+ 打包 + 签名（支持 UNIVERSAL=1 / BUILD_SELFTEST=0）
+├── install.sh                       # 安装/更新到 /Applications，刷新 LaunchServices 关联
+├── resources/AppIcon.icns           # 应用图标（全套尺寸）
+├── tools/make-icon.sh               # 重新生成图标（Swift + CoreGraphics 绘制）
 └── README.md
 ```
 
 ## 构建与安装
 
 ```sh
-cd 图片查看器
-./build.sh && ./install.sh     # 构建 → 安装到 /Applications（推荐）
+./build.sh && ./install.sh           # 构建本机架构并安装到 /Applications（推荐）
+UNIVERSAL=1 ./build.sh               # 构建 Universal Binary（arm64 + x86_64）
+BUILD_SELFTEST=0 ./build.sh          # 构建不含自检代码的精简发布二进制
+./scripts/verify.sh --l2             # 运行全量 L2 验收（构建 + 全部 5 套自检 + 离线截图 + 精简构建校验）
 ```
 
 `./build.sh` 在 `/tmp/picview-build` 里编译、组装、签名（不在项目/iCloud 目录里留 `.app`，避免同步冲突副本）；
@@ -105,7 +112,7 @@ INSTALL_DIR=~/Applications ./install.sh # 或者装到用户目录（不需要�
 
 ## 使用
 
-**双击** `/Applications/PicView.app` → 显示白色欢迎页，不会自动弹选择框。
+**双击** `/Applications/PicView.app` → 显示欢迎页（跟随系统/浅色/深色外观），不会自动弹选择框。
 然后从菜单栏「文件」操作：
 
 1. **打开文件…** `⌘O`——选择一张或多张图片；
@@ -166,7 +173,7 @@ open /Applications/PicView.app                                      # 走 Launch
 - **打印**：文件 →「打印…」（`⌘P`）按 EXIF 方向/当前旋转后的画面生成打印视图并调起系统打印面板；App 不提供自定义打印设置（纸张/缩放/份数由系统处理）。
 - **语言**：应用菜单 → 语言，可选 跟随系统 / 简体中文 / 繁體中文 / 日本語 / English / Русский；切换后菜单和界面即时更新并记住；自检可用 `PICVIEW_LANG=en` 等环境变量临时覆盖。
 - **隐私与记录**：默认不记录任何浏览路径/历史；在设置里可勾选记住上次文件夹、记录最近打开（≤10 条）、启动恢复上次查看的图片，并可一键清空。
-- **关于**：只保留应用菜单「关于 看图」这一处，显示版本、构建号、构建时间、GitHub（`https://github.com/vulcasa/`），可一键复制版本信息；设置窗口底部仅显示版本小字，不重复提供关于入口。
+- **关于**：只保留应用菜单「关于 看图」这一处，显示版本、构建号、构建时间、GitHub（`https://github.com/vulcasa/mac-pic-view`），可一键复制版本信息；设置窗口底部仅显示版本小字，不重复提供关于入口。
 - **简介**：右键 →「显示简介」（或 `⌘I`），显示文件大小、尺寸、修改/创建日期、色彩空间、位深、DPI、EXIF、GPS；面板底部「复制全部信息」可一键复制；切换图片时面板自动刷新。
 - **右键菜单**：除简介外还有 上一张/下一张、适应窗口、旋转、缩略图、**在访达中显示、复制图片、复制路径**。
 - **幻灯片**：工具栏 ▶ 按钮或 `⌘⇧P` 开始/暂停；间隔 3/5/10 秒（菜单「显示 → 幻灯片间隔」）；播到最后一张自动停止；播放时空格暂停、Esc 停止。
@@ -195,7 +202,9 @@ App 已在 `Info.plist` 里注册为图片和文件夹的查看器（`public.ima
 | `F` | 切换全屏 |
 | `Esc` | 全屏时退出全屏；非全屏时退出 App |
 | `⌘O` / `⇧⌘O` | 打开文件… / 打开目录… |
-| `⌘⇧S` | 另存为（可压缩） |
+| `⌘⇧E` | 导出…（JPEG/PNG 压缩、缩放、复制到剪贴板或保存） |
+| `⌘P` | 打印…（调用系统打印面板） |
+| `⌘C` / `⌘V` / `⌘X` / `⌘A` | 编辑菜单（文本框与简介面板标准编辑快捷键） |
 | `⌘+` / `⌘−` / `⌘0` / `⌘1` | 放大 / 缩小 / 适应窗口 / 实际大小 100% |
 | 双击图片 | 适应窗口 ↔ 100% 切换 |
 | 点击图片左/右边缘 | 上一张 / 下一张（可关闭） |
@@ -224,7 +233,7 @@ App 已在 `Info.plist` 里注册为图片和文件夹的查看器（`public.ima
 ## 扫描规则
 
 - 递归任意层子目录；**不跟随符号链接**（避免链接环/重复）；跳过隐藏文件与 `.app` 等包内容。
-- 排序：每个目录内用 Finder 式自然序（`IMG_2.jpg` 排在 `IMG_10.jpg` 前）；当前目录的图片先显示，之后按目录名自然序逐个进入子目录，递归排列。
+- 排序：全部扫描出的图片按 Finder 式自然序（`IMG_2.jpg` 排在 `IMG_10.jpg` 前）统一排列，与底部缩略图条顺序一致。
 - 无权访问的子目录会被跳过，不中断整个扫描。
 - 空文件夹/没有图片时弹出提示，保留当前界面（欢迎页或正在看的图），不会退出 App。
 
@@ -232,7 +241,7 @@ App 已在 `Info.plist` 里注册为图片和文件夹的查看器（`public.ima
 
 - 不使用文档架构、不向「最近打开」写入任何条目。
 - 不记住上次打开的文件夹、不保存窗口尺寸/位置（`window.isRestorable = false`，并关闭状态恢复）。
-- 启动固定显示白色欢迎页，不会自动记住或恢复上次打开的内容。
+- 启动默认显示欢迎页，不会自动记住或恢复上次打开的内容（除非在「设置 → 隐私与记录」中手动勾选开启）。
 - 打开面板关闭后会主动清除 AppKit 写入的「上次浏览目录」偏好键（`NSOSPLastRootDirectory`），不留路径痕迹。
 - 已实测：运行前后 `~/Library/Saved Application State/local.picview*` 与
   `~/Library/Application Support/local.picview*` 均不存在；`~/Library/Preferences/local.picview.plist`
@@ -241,13 +250,21 @@ App 已在 `Info.plist` 里注册为图片和文件夹的查看器（`public.ima
 ## 自检（排障/验收用）
 
 ```sh
+./scripts/verify.sh --l0             # L0 快速门禁（构建 + --smoke）
+./scripts/verify.sh --l1             # L1 增量验收（构建 + smoke/selftest/keytest/opentest/info + 静态检查）
+./scripts/verify.sh --l2             # L2 全量发布验收（含 193 项 --uitest + 离线截图 + 精简构建校验）
+```
+
+也可直接调用二进制子命令：
+
+```sh
 BIN=/Applications/PicView.app/Contents/MacOS/PicView
 
 $BIN --scan    <目录>   # 打印递归扫描结果（count + 路径列表）
 $BIN --smoke   <目录>   # 快速自检（约 20 条核心断言，2 秒；日常改动 L0 门禁用）
 $BIN --selftest <目录>  # 扫描/排序/解码/GIF 帧/动图实际播放/首尾边界切换 全量自检
 $BIN --keytest  <目录>  # 建真实窗口、发合成 ←/→ 事件，验证键盘链路真的会切图
-$BIN --uitest   <目录>  # 欢迎页/菜单/关于、缩放工具栏、平滑动画、边界、背景、边缘翻页、缩略图、简介/复制、另存为压缩、幻灯片、信息浮层、全屏自动隐藏、多语言切换、设置/快捷键/记录、目录监听、打印、渐进加载、无障碍/暗色/手势等 169 项（单图目录自动跳过缩略图相关断言）
+$BIN --uitest   <目录>  # 全量 193 项 UI/交互/快捷键/导出/暗色/本地化/性能回归断言（单图目录自动跳过缩略图相关断言）
 $BIN --info    <图片>   # 打印某张图片的简介文本（大小/尺寸/日期/EXIF），排障用
 $BIN --snapshot <输出目录> [目录]  # 输出 light/ 与 dark/ 两套：欢迎页/关于/浏览页/信息浮层/设置/旋转后/导出面板（共 14 张，无屏幕录制权限时检查外观）
 $BIN --opentest <图片或目录>       # 模拟 Finder「打开方式」的 open 事件，验证不会停在欢迎页
@@ -264,7 +281,7 @@ $BIN --opentest <图片或目录>       # 模拟 Finder「打开方式」的 ope
    如果以后手动在项目里放了 `.app` 并用 `open` 启动过，记得 `lsregister -u <该路径>` 撤销登记或直接删掉。
 2. 文件夹特别大（几万张）时，打开瞬间会同步扫描目录，通常 <1 秒；图片在后台解码，缓存最近 4 张（含前后各 1 张预加载）；缩略图按需异步生成并做数量上限。
 3. 缩放/旋转只影响当前查看，不会写回原图；旋转按 90° 步进；100% 定义为“1 图片像素 : 1 屏幕点”（Retina 上一个像素占 2×2 物理像素）。极小图片（适应窗口已超过 800%）的缩放范围会自动放宽到 fit 的 0.5x–2x，保证放大方向正确。
-4. 全屏时浮动工具栏和缩略图条保持可见（暂未做自动淡出）。
+4. 全屏模式下默认 2 秒无操作自动隐藏工具栏、缩略图条与鼠标并将画布铺满底部（可在菜单「显示 → 全屏时自动隐藏控制条」中关闭）。
 
 ## 卸载
 

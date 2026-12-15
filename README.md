@@ -47,7 +47,9 @@ mac-pic-view/
 │   ├── Panels/                      # 关于、简介（EXIF 格式化）、导出压缩、设置窗口
 │   ├── App/                         # ViewerController（生命周期 / 播放与监听 / 菜单与动作）
 │   └── SelfTest/                    # --scan/--selftest/--keytest/--opentest/--smoke/--uitest/--snapshot
-├── scripts/verify.sh                # 统一 L0 / L1 / L2 验收脚本
+├── scripts/
+│   ├── verify.sh                    # 统一 L0 / L1 / L2 验收脚本
+│   └── package-dmg.sh               # 一键打包 Universal DMG（支持可选 Developer ID 签名与公证）
 ├── Info.plist                       # App Bundle 配置（bundle id: local.picview，含 AppIcon）
 ├── build.sh                         # 编译（-warnings-as-errors）+ 打包 + 签名（支持 UNIVERSAL=1 / BUILD_SELFTEST=0）
 ├── install.sh                       # 安装/更新到 /Applications，刷新 LaunchServices 关联
@@ -62,6 +64,7 @@ mac-pic-view/
 ./build.sh && ./install.sh           # 构建本机架构并安装到 /Applications（推荐）
 UNIVERSAL=1 ./build.sh               # 构建 Universal Binary（arm64 + x86_64）
 BUILD_SELFTEST=0 ./build.sh          # 构建不含自检代码的精简发布二进制
+./scripts/package-dmg.sh             # 一键打包 Universal 压缩 DMG（输出至 dist/，不含自检代码）
 ./scripts/verify.sh --l2             # 运行全量 L2 验收（构建 + 全部 5 套自检 + 离线截图 + 精简构建校验）
 ```
 
@@ -78,6 +81,23 @@ BUILD_SELFTEST=0 ./build.sh          # 构建不含自检代码的精简发布�
 SIGN_IDENTITY="你的证书名称" ./build.sh
 ```
 
+
+### 打包发布 DMG（GitHub Releases / 可选 Apple 公证）
+
+```sh
+# 免费自签 Universal DMG（输出 dist/PicView-<版本>-universal.dmg 并打印 SHA256）
+./scripts/package-dmg.sh
+
+# 若拥有 Apple Developer ID 证书并配置了 notarytool 凭证，可一键签名 + 公证 + 装订：
+SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
+NOTARY_PROFILE="picview-notary" \
+./scripts/package-dmg.sh
+```
+
+> 若分发的是未公证的免费自签 DMG，其他用户从浏览器下载拖入 `/Applications` 后首次运行若遇到 Gatekeeper 提示，可执行一次解除隔离：
+> ```sh
+> xattr -dr com.apple.quarantine /Applications/PicView.app
+> ```
 
 ### 安装到「应用程序」目录（已为当前机器装好）
 

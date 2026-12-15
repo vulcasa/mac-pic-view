@@ -87,8 +87,8 @@ xattr -cr "$STAGE" 2>/dev/null || true
 
 echo "==> 签名"
 if [ -n "${SIGN_IDENTITY:-}" ]; then
-    codesign --force --sign "$SIGN_IDENTITY" "$STAGE"
-    echo "    使用证书：$SIGN_IDENTITY"
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGE"
+    echo "    使用证书（Hardened Runtime）：$SIGN_IDENTITY"
 else
     codesign --force --sign - "$STAGE"
     echo "    本地自签名（ad-hoc）"
